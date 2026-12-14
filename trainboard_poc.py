@@ -14,6 +14,7 @@ Usage:
   python3 trainboard_poc.py --dry-run          # print arrivals, no matrix (works on a laptop)
   sudo -E python3 trainboard_poc.py            # draw on the panel
 """
+
 import json
 import os
 import sys
@@ -27,9 +28,14 @@ API = "https://lapi.transitchicago.com/api/1.0/ttarrivals.aspx"
 POLL_SECONDS = 30
 
 LINE_COLORS = {  # route code -> RGB
-    "Red": (198, 12, 48), "Blue": (0, 161, 222), "Brn": (150, 80, 40),
-    "G": (0, 155, 58), "Org": (249, 70, 28), "P": (100, 45, 190),
-    "Pink": (226, 126, 166), "Y": (249, 227, 0),
+    "Red": (198, 12, 48),
+    "Blue": (0, 161, 222),
+    "Brn": (150, 80, 40),
+    "G": (0, 155, 58),
+    "Org": (249, 70, 28),
+    "P": (100, 45, 190),
+    "Pink": (226, 126, 166),
+    "Y": (249, 227, 0),
 }
 WHITE, AMBER, RED = (255, 255, 255), (255, 150, 0), (255, 0, 0)
 
@@ -45,16 +51,22 @@ def load_env_file(path=".env"):
                 os.environ.setdefault(k.strip(), v.strip())
 
 
-def fetch_arrivals():
+def build_query():
     params = {"key": os.environ["CTA_API_KEY"], "outputType": "JSON", "max": "8"}
     if os.environ.get("CTA_STPID"):
         stops = [s.strip() for s in os.environ["CTA_STPID"].split(",") if s.strip()]
-        query = urllib.parse.urlencode(params) + "".join(f"&stpid={s}" for s in stops)
-    else:
-        params["mapid"] = os.environ["CTA_MAPID"]
-        query = urllib.parse.urlencode(params)
-    with urllib.request.urlopen(f"{API}?{query}", timeout=10) as r:
-        data = json.load(r)["ctatt"]
+        return urllib.parse.urlencode(params) + "".join(f"&stpid={s}" for s in stops)
+    params["mapid"] = os.environ["CTA_MAPID"]
+    return urllib.parse.urlencode(params)
+
+
+def fetch_arrivals():
+    with urllib.request.urlopen(f"{API}?{build_query()}", timeout=10) as r:
+        return parse_response(json.load(r))
+
+
+def parse_response(payload):
+    data = payload["ctatt"]
     if data.get("errCd") != "0":
         raise RuntimeError(f"CTA error {data.get('errCd')}: {data.get('errNm')}")
     # Compute minutes against CTA's own timestamp so the Pi's clock/timezone don't matter.
@@ -62,11 +74,17 @@ def fetch_arrivals():
     rows = []
     for e in data.get("eta", []):
         mins = int((datetime.fromisoformat(e["arrT"]) - now).total_seconds() // 60)
-        rows.append({
-            "rt": e["rt"], "dest": e["destNm"], "mins": max(mins, 0),
-            "due": e["isApp"] == "1" or mins <= 1, "delayed": e["isDly"] == "1",
-            "sched": e["isSch"] == "1", "station": e["staNm"],
-        })
+        rows.append(
+            {
+                "rt": e["rt"],
+                "dest": e["destNm"],
+                "mins": max(mins, 0),
+                "due": e["isApp"] == "1" or mins <= 1,
+                "delayed": e["isDly"] == "1",
+                "sched": e["isSch"] == "1",
+                "station": e["staNm"],
+            }
+        )
     rows.sort(key=lambda r: r["mins"])
     return rows
 
@@ -100,7 +118,10 @@ def dry_run():
         print("No arrivals")
     for r in rows:
         label, _ = time_label(r)
-        print(f"{r['station']:<14} {r['rt']:<5} {r['dest']:<16} {label}{' (sched)' if r['sched'] else ''}")
+        print(
+            f"{r['station']:<14} {r['rt']:<5} {r['dest']:<16} {label}",
+            "(sched)" if r["sched"] else "",
+        )
 
 
 def run_matrix():
@@ -112,13 +133,15 @@ def run_matrix():
     o.gpio_slowdown = 2
     o.disable_hardware_pulsing = True  # onboard-audio workaround
     o.brightness = 40
-    o.multiplexing = 1                 # required for these 1/8-scan panels
+    o.multiplexing = 1  # required for these 1/8-scan panels
     matrix = RGBMatrix(options=o)
 
     user_home = os.path.expanduser(f"~{os.environ.get('SUDO_USER', '')}")
     font = graphics.Font()
     font.LoadFont(os.environ.get("FONT", f"{user_home}/rpi-rgb-led-matrix/fonts/5x7.bdf"))
-    C = lambda rgb: graphics.Color(*rgb)
+
+    def C(rgb):
+        return graphics.Color(*rgb)
 
     poller = Poller()
     poller.start()
@@ -129,7 +152,11 @@ def run_matrix():
         rows = poller.rows[:4]
         stale = time.time() - poller.updated > 3 * POLL_SECONDS
         if not rows:
-            msg = "NO DATA" if (poller.error and stale) else ("LOADING" if not poller.updated else "NO TRAINS")
+            msg = (
+                "NO DATA"
+                if (poller.error and stale)
+                else ("LOADING" if not poller.updated else "NO TRAINS")
+            )
             graphics.DrawText(canvas, font, 2, 19, C(AMBER), msg)
         for i, r in enumerate(rows):
             top, base = i * 8, i * 8 + 7
@@ -147,6 +174,8 @@ def run_matrix():
 if __name__ == "__main__":
     load_env_file()
     os.environ.setdefault("CTA_MAPID", "40080")  # Sheridan (Red)
-    if not os.environ.get("CTA_API_KEY") or not (os.environ.get("CTA_MAPID") or os.environ.get("CTA_STPID")):
+    if not os.environ.get("CTA_API_KEY") or not (
+        os.environ.get("CTA_MAPID") or os.environ.get("CTA_STPID")
+    ):
         sys.exit("Set CTA_API_KEY and CTA_MAPID (or CTA_STPID) in the environment or .env")
     dry_run() if "--dry-run" in sys.argv else run_matrix()
