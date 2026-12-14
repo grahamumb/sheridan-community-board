@@ -127,6 +127,11 @@ def dry_run():
 def run_matrix():
     from rgbmatrix import RGBMatrix, RGBMatrixOptions, graphics
 
+    # Load files BEFORE RGBMatrix(): it drops root to 'daemon', which can't read ~ (mode 700).
+    user_home = os.path.expanduser(f"~{os.environ.get('SUDO_USER', '')}")
+    font = graphics.Font()
+    font.LoadFont(os.environ.get("FONT", f"{user_home}/rpi-rgb-led-matrix/fonts/5x7.bdf"))
+
     o = RGBMatrixOptions()
     o.rows, o.cols, o.chain_length = 32, 64, 1
     o.hardware_mapping = "adafruit-hat"
@@ -135,10 +140,6 @@ def run_matrix():
     o.brightness = 40
     o.multiplexing = 1  # required for these 1/8-scan panels
     matrix = RGBMatrix(options=o)
-
-    user_home = os.path.expanduser(f"~{os.environ.get('SUDO_USER', '')}")
-    font = graphics.Font()
-    font.LoadFont(os.environ.get("FONT", f"{user_home}/rpi-rgb-led-matrix/fonts/5x7.bdf"))
 
     def C(rgb):
         return graphics.Color(*rgb)

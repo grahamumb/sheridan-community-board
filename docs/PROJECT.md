@@ -16,7 +16,13 @@ Graham is comfortable with software and embedded work. Be direct and practical.
   (Pi 3 = shell only, no screen sharing). SSH also enabled in Imager.
 - `hzeller/rpi-rgb-led-matrix` cloned and built in `~/rpi-rgb-led-matrix`.
 - **One panel tested and working** with the flags below.
-- Single-panel arrivals proof of concept: `trainboard_poc.py` (see README).
+- **Single-panel arrivals POC running on the Pi** (2026-12-13): `trainboard_poc.py`, Sheridan
+  both directions, 4 rows on one 64×32 panel. Deployed to `~/sheridan-community-board` on the
+  Pi, run manually with `sudo nohup .venv/bin/python trainboard_poc.py > board.log 2>&1 &`
+  (not yet a systemd service).
+- Pi user `grahamumb`; laptop's ed25519 key is authorized for SSH.
+- Python bindings installed into the project venv on the Pi (`.venv/bin/pip install
+  ~/rpi-rgb-led-matrix`; the library now builds via pyproject/scikit-build, ~15 min on a Pi 3).
 - Pi hostname `grahambrd` (`grahambrd.local`, 10.0.0.250 on home LAN; mDNS over IPv6
   can fail, use `ssh -4`).
 - Not yet done: all 6 panels chained and mapped, light sensor, enclosure/cabinet,
@@ -64,6 +70,10 @@ https://claude.ai/artifact/MNVvUc42ttkfq3dNB1oWYf
 - Consider `isolcpus=3` in `/boot/firmware/cmdline.txt` to reduce flicker.
 - The library needs root (or capabilities) for GPIO. It drops privileges after init by default — be aware when writing files.
 - Pi 3 is modest: keep rendering efficient (pre-render, avoid per-frame PIL work at full res if possible, cap FPS ~30–60).
+- **Privilege drop vs. home dir:** `RGBMatrix()` drops root to `daemon`, and Trixie home dirs
+  are mode 700. Load fonts/images/config *before* constructing `RGBMatrix`, or they fail to
+  load. (The CTA poller works fine after the drop.)
+- `deploy.sh` must exclude `.venv` — the laptop venv is macOS and clobbers the Pi's.
 - Bonnet must be seated on all 40 pins over the board; a misaligned Bonnet shorted 5 V once (no damage).
 
 ---
