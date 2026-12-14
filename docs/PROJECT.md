@@ -16,10 +16,13 @@ Graham is comfortable with software and embedded work. Be direct and practical.
   (Pi 3 = shell only, no screen sharing). SSH also enabled in Imager.
 - `hzeller/rpi-rgb-led-matrix` cloned and built in `~/rpi-rgb-led-matrix`.
 - **One panel tested and working** with the flags below.
-- **Single-panel arrivals POC running on the Pi** (2026-12-13): `trainboard_poc.py`, Sheridan
-  both directions, 4 rows on one 64×32 panel. Deployed to `~/sheridan-community-board` on the
-  Pi, run manually with `sudo nohup .venv/bin/python trainboard_poc.py > board.log 2>&1 &`
-  (not yet a systemd service).
+- **Single-panel board running on the Pi** (2026-12-13): `trainboard.py` + `animations.py`.
+  Alternates 20 s / 20 s: (a) Red Line timers -- two red blocks, HOWARD (top) and 95TH
+  (bottom), white 6x10 text, next train each way counting down live between polls, "DUE"
+  blinks; (b) a rotating animation: train pulling in on the L (doors open), hyperspace warp,
+  plasma, fireworks. Animations are pure `draw(canvas, t)` functions; worst case ~8 ms/frame
+  on the Pi 3 at 30 fps. Run manually with
+  `sudo nohup .venv/bin/python trainboard.py > board.log 2>&1 &` (not yet a systemd service).
 - Pi user `grahamumb`; laptop's ed25519 key is authorized for SSH.
 - Python bindings installed into the project venv on the Pi (`.venv/bin/pip install
   ~/rpi-rgb-led-matrix`; the library now builds via pyproject/scikit-build, ~15 min on a Pi 3).
@@ -73,6 +76,8 @@ https://claude.ai/artifact/MNVvUc42ttkfq3dNB1oWYf
 - **Privilege drop vs. home dir:** `RGBMatrix()` drops root to `daemon`, and Trixie home dirs
   are mode 700. Load fonts/images/config *before* constructing `RGBMatrix`, or they fail to
   load. (The CTA poller works fine after the drop.)
+- Don't `pkill -f <script>` inside an `ssh '...'` command that also mentions the script —
+  it matches and kills the ssh shell itself. Use `pkill -f "[t]rainboard"`.
 - `deploy.sh` must exclude `.venv` — the laptop venv is macOS and clobbers the Pi's.
 - Bonnet must be seated on all 40 pins over the board; a misaligned Bonnet shorted 5 V once (no damage).
 
